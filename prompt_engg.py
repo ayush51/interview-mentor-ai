@@ -1,7 +1,8 @@
 import openai
 import ast
 
-openai.api_key = 'REMOVED_API_KEY'
+openai.api_key = 'your key here'
+#'REMOVED_API_KEY''
 
 def generate_optimization_prompt(code_snippet):
     return [{
