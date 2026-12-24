@@ -2,7 +2,7 @@ import { problems } from '../src/problems.js';
 
 // The second model is used when the first is overloaded or out of quota.
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-const LIMITS = { perMinute: 12, perDay: 150, codeChars: 6000 };
+const LIMITS = { perMinute: 12, perDay: 150, liveMinute: 10, livePerDay: 300, codeChars: 6000 };
 const LANGUAGES = { python: 'Python', java: 'Java', cpp: 'C++' };
 
 const SYSTEM = `You are a coding interviewer reviewing a candidate's solution.
@@ -37,29 +37,37 @@ const SCHEMAS = {
     required: ['verdict', 'summary', 'time', 'space', 'comments', 'followUp'],
   },
   hint: { type: 'OBJECT', properties: { hint: str }, required: ['hint'] },
+  live: {
+    type: 'OBJECT',
+    properties: { tip: { type: 'STRING' }, line: { type: 'INTEGER' } },
+    required: ['tip', 'line'],
+  },
 };
 
 // Best-effort limits: counters live in one server instance and reset with it.
+// Live tips are counted apart so that typing cannot use up the allowance for reviews.
 const hits = new Map();
-let day = { date: '', count: 0 };
+const days = new Map();
 
-export function allow(ip, now = Date.now()) {
+export function allow(ip, now = Date.now(), live = false) {
+  const kind = live ? 'live' : 'ask';
   const date = new Date(now).toISOString().slice(0, 10);
-  if (day.date !== date) day = { date, count: 0 };
-  const recent = (hits.get(ip) || []).filter((t) => now - t < 60_000);
-  if (recent.length >= LIMITS.perMinute || day.count >= LIMITS.perDay) return false;
-  hits.set(ip, [...recent, now]);
-  day.count++;
+  const day = days.get(kind)?.date === date ? days.get(kind) : { date, count: 0 };
+  const recent = (hits.get(`${kind}:${ip}`) || []).filter((t) => now - t < 60_000);
+  if (recent.length >= (live ? LIMITS.liveMinute : LIMITS.perMinute) || day.count >= (live ? LIMITS.livePerDay : LIMITS.perDay)) return false;
+  hits.set(`${kind}:${ip}`, [...recent, now]);
+  days.set(kind, { date, count: day.count + 1 });
   return true;
 }
 
 export function buildPrompt({ mode, problem, language, code, previousHints = [] }) {
   const examples = problem.examples.map(([i, o]) => `${i} -> ${o}`).join('; ');
   const numbered = code.split('\n').map((l, i) => `${i + 1}| ${l}`).join('\n');
-  const task = mode === 'hint'
+  const live = 'The candidate is still typing. Look only at finished lines. If one has a real mistake (a bug, wrong syntax, or an approach that cannot meet the constraints), give its line number and a tip of at most 20 words, without code. Unfinished or missing code is not a mistake. If nothing is wrong, return an empty tip and line 0.';
+  const task = mode === 'live' ? live : mode === 'hint'
     ? `Give ONE short hint (max 2 sentences) that moves the candidate one step forward. No code. Earlier hints, do not repeat them: ${JSON.stringify(previousHints)}`
     : 'Review the solution. Keep the summary under 3 sentences and each comment under 2. followUp is one question an interviewer would ask next.';
-  return `Problem: ${problem.title}. ${problem.prompt}\nExamples: ${examples}\nLanguage: ${LANGUAGES[language]}\n\n${numbered}\n\n${task}`;
+  return `Problem: ${problem.title}. ${problem.prompt}\nExamples: ${examples}\nConstraints: ${problem.constraints.join('; ')}\nLanguage: ${LANGUAGES[language]}\n\n${numbered}\n\n${task}`;
 }
 
 export default async function handler(req, res) {
@@ -76,7 +84,7 @@ export default async function handler(req, res) {
   if (!key) return res.status(503).json({ error: 'AI feedback is not configured on this server.' });
 
   const ip = req.headers['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
-  if (!allow(ip)) return res.status(429).json({ error: 'Request limit reached. Try again later.' });
+  if (!allow(ip, Date.now(), mode === 'live')) return res.status(429).json({ error: 'Request limit reached. Try again later.' });
 
   const hints = Array.isArray(previousHints) ? previousHints.slice(-5).map((h) => String(h).slice(0, 300)) : [];
   try {

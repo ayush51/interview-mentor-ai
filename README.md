@@ -4,7 +4,8 @@ Practice coding interviews with an AI interviewer that coaches instead of handin
 
 **Live demo: https://interview-mentor-ai-five.vercel.app**
 
-- Six problems with starter code in Python, Java and C++
+- 22 problems with constraints and starter code in Python, Java and C++
+- Live tips: a tooltip on the line when you finish a line with a mistake (can be turned off)
 - Line-by-line review: bugs, improvements and complexity, highlighted in the editor
 - Progressive hints
 - Drafts and solved problems saved in your browser

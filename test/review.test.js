@@ -23,6 +23,20 @@ test('limits requests per minute', () => {
   assert.ok(allow('a', 62_000));
 });
 
+test('counts live tips apart from reviews', () => {
+  for (let i = 0; i < 10; i++) assert.ok(allow('b', 1000, true));
+  assert.equal(allow('b', 1000, true), false);
+  assert.ok(allow('b', 1000));
+});
+
+test('every problem has constraints and starter code', () => {
+  assert.equal(new Set(problems.map((p) => p.id)).size, problems.length);
+  for (const p of problems) {
+    assert.ok(p.constraints.length && p.examples.length, p.id);
+    assert.doesNotMatch(Object.values(p.starter).join(), /undefined/, p.id);
+  }
+});
+
 test('numbers code lines in the prompt', () => {
   const prompt = buildPrompt({ mode: 'review', problem: problems[0], language: 'python', code: 'a\nb' });
   assert.match(prompt, /1\| a\n2\| b/);

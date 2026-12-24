@@ -23,9 +23,16 @@ export default function App() {
   const [drafts, setDrafts] = useStored('im.drafts', {});
   const [solved, setSolved] = useStored('im.solved', {});
   const problem = problems.find((p) => p.id === problemId) || problems[0];
+  const index = problems.indexOf(problem);
   const draftKey = `${problem.id}:${language}`;
   const code = drafts[draftKey] ?? problem.starter[language];
 
+  const [live, setLive] = useStored('im.live', true);
+  const [tip, setTip] = useState(null);
+  const typed = useRef(null);
+  const liveTimer = useRef(null);
+  const liveRequest = useRef(null);
+  const lastLive = useRef(0);
   const [review, setReview] = useState(null);
   const [hints, setHints] = useState([]);
   const [busy, setBusy] = useState('');
@@ -43,14 +50,57 @@ export default function App() {
   useEffect(() => {
     request.current?.abort();
     setReview(null); setHints([]); setError(''); setBusy('');
+    stopLive();
   }, [draftKey]);
   useEffect(() => setSeconds(0), [problem.id]);
+
+  function stopLive() {
+    clearTimeout(liveTimer.current);
+    liveRequest.current?.abort();
+    typed.current = null;
+    setTip(null);
+  }
+
+  // Checks the code shortly after a new line is finished, at most once every 6 seconds.
+  function onType(value) {
+    setDrafts((d) => ({ ...d, [draftKey]: value }));
+    const lines = value.split('\n').length;
+    const finishedLine = lines > (typed.current ?? code.split('\n').length);
+    typed.current = lines;
+    // With a tip on screen, any edit re-checks so a fixed mistake does not leave a stale tip.
+    if (!live || (!finishedLine && !liveTimer.current && !tip)) return;
+    clearTimeout(liveTimer.current);
+    const wait = Math.max(900, 6000 - (Date.now() - lastLive.current));
+    liveTimer.current = setTimeout(() => checkLive(value), wait);
+  }
+
+  async function checkLive(value) {
+    liveTimer.current = null;
+    lastLive.current = Date.now();
+    liveRequest.current?.abort();
+    const controller = new AbortController();
+    liveRequest.current = controller;
+    try {
+      const response = await fetch('/api/review', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'live', problemId: problem.id, language, code: value }),
+      });
+      if (!response.ok) return; // Live tips are optional, so failures stay quiet.
+      const data = await response.json();
+      setTip(data.tip && data.line > 0 ? { line: data.line, text: data.tip } : null);
+    } catch {
+      // Aborted or offline.
+    }
+  }
 
   async function ask(mode) {
     if (busy) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(mode); setError('');
+    stopLive();
     try {
       const response = await fetch('/api/review', {
         method: 'POST',
@@ -77,6 +127,7 @@ export default function App() {
   const reset = () => {
     setDrafts(({ [draftKey]: _, ...rest }) => rest);
     setReview(null);
+    stopLive();
   };
 
   return (
@@ -91,11 +142,17 @@ export default function App() {
       </header>
 
       <nav aria-label="Problems">
-        {problems.map((p) => (
-          <button key={p.id} className={p.id === problem.id ? 'active' : ''} onClick={() => setProblemId(p.id)}>
-            <i className={`dot ${p.level}`} />{p.title}{solved[p.id] && <b aria-label="solved">✓</b>}
-          </button>
-        ))}
+        <button disabled={index === 0} onClick={() => setProblemId(problems[index - 1].id)}>← Previous</button>
+        <select aria-label="Choose a problem" value={problem.id} onChange={(e) => setProblemId(e.target.value)}>
+          {['Easy', 'Medium', 'Hard'].map((level) => (
+            <optgroup key={level} label={level}>
+              {problems.filter((p) => p.level === level).map((p) => (
+                <option key={p.id} value={p.id}>{solved[p.id] ? '✓ ' : ''}{p.title}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <button disabled={index === problems.length - 1} onClick={() => setProblemId(problems[index + 1].id)}>Next →</button>
       </nav>
 
       <main>
@@ -106,6 +163,8 @@ export default function App() {
           {problem.examples.map(([input, output]) => (
             <pre key={input}><em>Input</em> {input}{'\n'}<em>Output</em> {output}</pre>
           ))}
+          <h2 className="constraints">Constraints</h2>
+          <ul>{problem.constraints.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
         </section>
 
         <section className="panel code">
@@ -115,11 +174,15 @@ export default function App() {
                 <button key={id} className={id === language ? 'active' : ''} onClick={() => setLanguage(id)}>{name}</button>
               ))}
             </div>
+            <label className="live">
+              <input type="checkbox" checked={live} onChange={(e) => { setLive(e.target.checked); stopLive(); }} />
+              Live tips
+            </label>
             <button className="ghost" onClick={reset}>Reset</button>
           </div>
           <Suspense fallback={<div className="editor loading">Loading editor…</div>}>
             <Editor key={draftKey} ref={editor} language={language} code={code} comments={review?.comments ?? []}
-              onChange={(value) => setDrafts((d) => ({ ...d, [draftKey]: value }))} />
+              tip={tip} onCloseTip={() => setTip(null)} onChange={onType} />
           </Suspense>
           <div className="bar actions">
             <span className="shortcut">⌘/Ctrl + Enter to review</span>

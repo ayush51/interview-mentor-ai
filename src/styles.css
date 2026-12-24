@@ -10,12 +10,10 @@ header { display:flex; justify-content:space-between; align-items:center; paddin
 .brand img { width:24px; } .brand span { color:var(--accent); }
 .meta { display:flex; gap:18px; color:var(--muted); } .meta a { color:var(--text); text-decoration:none; }
 .timer { font-variant-numeric:tabular-nums; }
-nav { display:flex; gap:6px; padding:10px 12px 0; overflow-x:auto; flex:none; }
-nav button { display:flex; align-items:center; gap:7px; white-space:nowrap; padding:6px 12px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
-nav button.active { background:var(--raise); color:var(--text); border-color:var(--accent); }
-nav b { color:var(--good); }
-.dot { width:7px; height:7px; border-radius:50%; background:var(--good); }
-.dot.Medium { background:var(--warn); } .dot.Hard { background:var(--bad); }
+nav { display:flex; gap:8px; padding:10px 12px 0; flex:none; }
+nav button, nav select { padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; }
+nav button:disabled { cursor:default; }
+nav select { min-width:0; flex:0 1 340px; }
 main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(260px,1fr) minmax(0,1.7fr) minmax(280px,1.1fr); gap:10px; padding:10px 12px 12px; }
 .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; min-height:0; }
 .problem, .feedback { padding:18px; overflow:auto; }
@@ -56,3 +54,10 @@ small { display:block; color:var(--muted); font-size:11.5px; margin-bottom:3px; 
   .code { height:70dvh; }
   .shortcut, .meta span:first-child { display:none; }
 }
+h2.constraints { margin:20px 0 6px; }
+ul { padding-left:18px; margin:0; } li { margin-bottom:4px; }
+code { font:12.5px ui-monospace,Menlo,monospace; }
+.live { display:flex; align-items:center; gap:6px; margin-left:auto; color:var(--muted); cursor:pointer; }
+.cm-tooltip.bubble { max-width:360px; padding:8px 12px; border:1px solid #454b5c; border-radius:8px; background:#2b2f3b; color:var(--text); border-left:3px solid var(--warn); box-shadow:0 6px 20px #0008; font:13px/1.5 -apple-system,sans-serif; }
+.cm-tooltip.bubble.bug { border-left-color:var(--bad); } .cm-tooltip.bubble.good { border-left-color:var(--good); }
+.bubble button { margin-left:8px; padding:0 2px; color:var(--muted); }
